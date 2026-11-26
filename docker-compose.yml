@@ -1,0 +1,130 @@
+x-build: &build
+  context: .
+  args:
+    TRIXIE_PACKAGES_VERSION: ${TRIXIE_PACKAGES_VERSION:-}
+    NGINX_VERSION: ${NGINX_VERSION:-}
+    OPENSSL_VERSION: ${OPENSSL_VERSION:-}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  conet:
+    container_name: proxy-conet
+    image: ghcr.io/nercone-infra/conet-agent:latest
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    cap_add:
+      - NET_ADMIN
+    dns:
+      - 127.0.0.1
+    dns_opt:
+      - trust-ad
+    # The only published ports of the whole infrastructure (with the hub's WireGuard port).
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+      - "443:443/udp"
+      - "25:25/tcp"
+      - "465:465/tcp"
+      - "587:587/tcp"
+      - "110:110/tcp"
+      - "143:143/tcp"
+      - "993:993/tcp"
+      - "995:995/tcp"
+    volumes:
+      - ./conet:/etc/conet.d:ro
+      - ./data/certs:/etc/certs:ro
+    environment:
+      - CONET_NAME=proxy
+      # Ports accepted from outside Conet (conet-agent drops everything else there)
+      - CONET_PUBLIC=tcp/80 tcp/443 udp/443 tcp/25 tcp/465 tcp/587 tcp/110 tcp/143 tcp/993 tcp/995
+      - CONET_PRIVATE_KEY=${CONET_PRIVATE_KEY:?CONET_PRIVATE_KEY is required}
+      - CONET_PRESHARED_KEY=${CONET_PRESHARED_KEY:?CONET_PRESHARED_KEY is required}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/conet-agent", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  cert:
+    container_name: proxy-cert
+    image: ghcr.io/nercone-infra/cert-agent:latest
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    network_mode: service:conet
+    volumes:
+      - ./data/certs:/etc/certs
+    environment:
+      - CERT_BUNDLES=conet letsencrypt
+      - CERT_CA_FINGERPRINT=${CERT_CA_FINGERPRINT:-}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/entrypoint", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      conet:
+        condition: service_started
+        restart: true
+
+  nginx:
+    container_name: proxy-nginx
+    build:
+      <<: *build
+      target: nginx
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    network_mode: service:conet
+    volumes:
+      - ./nginx/etc:/etc/nginx:ro
+      - ./data/certs:/etc/certs:ro
+      - ./data/ech:/var/lib/ech
+    environment:
+      - ECH_PUBLIC_NAME=ech.nerc1.dev
+    depends_on:
+      conet:
+        condition: service_started
+        restart: true
+
+  auth:
+    container_name: proxy-auth
+    build:
+      <<: *build
+      target: auth
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    network_mode: service:conet
+    depends_on:
+      conet:
+        condition: service_started
+        restart: true
+
+  tor:
+    container_name: proxy-tor
+    build:
+      <<: *build
+      target: tor
+    restart: unless-stopped
+    logging: *logging
+    network_mode: service:conet
+    volumes:
+      - ./tor/etc:/etc/tor.d:ro
+      - ./data/tor:/var/lib/tor
+    depends_on:
+      conet:
+        condition: service_started
+        restart: true
+
+networks:
+  default:
+    enable_ipv6: true

@@ -1,0 +1,18 @@
+User debian-tor
+DataDirectory /var/lib/tor
+
+RunAsDaemon 0
+Log notice stdout
+
+SocksPort 0
+
+HiddenServiceDir /var/lib/tor/main
+HiddenServiceVersion 3
+HiddenServiceExportCircuitID haproxy
+
+# nginx (nginx/etc/http.d/onion.conf, nginx/etc/mail.d/onion.conf)
+HiddenServicePort 80  127.0.0.1:9080
+HiddenServicePort 25  127.0.0.1:9025
+HiddenServicePort 110 127.0.0.1:9110
+HiddenServicePort 143 127.0.0.1:9143
+HiddenServicePort 587 127.0.0.1:9587

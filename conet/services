@@ -1,0 +1,8 @@
+# TYPE    LISTEN             TARGET          OPTIONS
+client    127.0.0.1:10025    mail:25         timeout=30m
+client    127.0.0.1:10587    mail:587        timeout=30m
+client    127.0.0.1:10110    mail:110        timeout=30m
+client    127.0.0.1:10143    mail:143        timeout=30m
+client    127.0.0.1:12345    mail:12345      timeout=1m
+client    127.0.0.1:10443    pds:443         timeout=1h
+client    127.0.0.1:10080    website:443     timeout=10m
