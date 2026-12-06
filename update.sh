@@ -28,9 +28,9 @@ OPENSSL_VERSION=$(curl -fsSL "https://api.github.com/repos/nercone-infra/openssl
 echo "OpenSSL ${OPENSSL_VERSION}"
 
 MAIN_HASH=$(curl -fsSL "http://deb.debian.org/debian/dists/trixie/Release" \
-    | awk '/^SHA256:/{in_sha=1; next} in_sha && / main\/binary-amd64\/Packages$/{print $1; exit}')
+    | awk '/^SHA256:/{in_sha=1; next} in_sha && !found && / main\/binary-amd64\/Packages$/{print $1; found=1}')
 SECURITY_HASH=$(curl -fsSL "https://security.debian.org/debian-security/dists/trixie-security/Release" \
-    | awk '/^SHA256:/{in_sha=1; next} in_sha && / main\/binary-amd64\/Packages$/{print $1; exit}')
+    | awk '/^SHA256:/{in_sha=1; next} in_sha && !found && / main\/binary-amd64\/Packages$/{print $1; found=1}')
 TRIXIE_PACKAGES_VERSION="${MAIN_HASH:0:16}-${SECURITY_HASH:0:16}"
 echo "Packages (trixie) ${TRIXIE_PACKAGES_VERSION}"
 
