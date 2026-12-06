@@ -2,14 +2,8 @@
 # Runs nginx and reloads it when a certificate or an ECH key changes.
 set -u
 
+# The ECH keys are created and rotated by the ech service (ech/ech.py).
 ECH=/var/lib/ech
-ECH_PUBLIC_NAME="${ECH_PUBLIC_NAME:-ech.nerc1.dev}"
-ECH_MAX_NAME_LENGTH="${ECH_MAX_NAME_LENGTH:-40}"
-OPENSSL=/opt/openssl/bin/openssl
-
-openssl() {
-    LD_LIBRARY_PATH=/opt/openssl/lib "${OPENSSL}" "$@"
-}
 
 # Writes /run/nginx/ech.conf with the ECH keys in /var/lib/ech, newest first.
 ech_conf() {
@@ -17,21 +11,6 @@ ech_conf() {
     ls -1 "${ECH}" 2> /dev/null | grep -E '^ech-[0-9]{14}\.pem$' | sort -r | head -n 2 \
         | sed -e "s#^#ssl_ech_file ${ECH}/#" -e 's#$#;#' > /run/nginx/ech.conf.tmp
     mv /run/nginx/ech.conf.tmp /run/nginx/ech.conf
-}
-
-# Creates an ECH key on the first start (DNS: see ech.sh print).
-ech_ensure() {
-    if ls -1 "${ECH}" 2> /dev/null | grep -qE '^ech-[0-9]{14}\.pem$'; then
-        return 0
-    fi
-    ech_generate
-}
-
-ech_generate() {
-    FILE="${ECH}/ech-$(date -u +%Y%m%d%H%M%S).pem"
-    (umask 077 && openssl ech -public_name "${ECH_PUBLIC_NAME}" -max_name_len "${ECH_MAX_NAME_LENGTH}" -out "${FILE}.tmp") || return 1
-    mv "${FILE}.tmp" "${FILE}"
-    echo "nginx: generated the ECH key ${FILE} for ${ECH_PUBLIC_NAME}; publish it with ./ech.sh print" >&2
 }
 
 state() {
@@ -43,7 +22,6 @@ running() {
 }
 
 main() {
-    ech_ensure || echo "nginx: failed to generate an ECH key" >&2
     ech_conf
     until [ -s /etc/certs/letsencrypt/fullchain.pem ] && [ -s /etc/certs/letsencrypt/privkey.pem ]; do
         echo "nginx: waiting for the Let's Encrypt certificate (cert-agent)" >&2
@@ -77,28 +55,8 @@ reload() {
     nginx -t && nginx -s reload
 }
 
-# Prints the ECHConfigList of the newest key for the DNS HTTPS records.
-ech_print() {
-    FILE=$(ls -1 "${ECH}" | grep -E '^ech-[0-9]{14}\.pem$' | sort -r | head -n 1)
-    [ -n "${FILE}" ] || { echo "no ECH key" >&2; return 1; }
-    awk '/-----BEGIN ECHCONFIG-----/{found=1; next} /-----END ECHCONFIG-----/{found=0} found' "${ECH}/${FILE}" | tr -d '\n'
-    echo
-}
-
-# Adds a new ECH key, keeps the previous one for clients with cached DNS
-# records and removes older keys.
-ech_rotate() {
-    ech_generate || return 1
-    ls -1 "${ECH}" | grep -E '^ech-[0-9]{14}\.pem$' | sort -r | tail -n +3 | while read -r OLD; do
-        rm -f "${ECH}/${OLD}"
-    done
-    reload
-}
-
 case "${1:-main}" in
     main)       main ;;
     reload)     reload ;;
-    ech-print)  ech_print ;;
-    ech-rotate) ech_rotate ;;
-    *)          echo "Usage: $0 [main|reload|ech-print|ech-rotate]" >&2; exit 2 ;;
+    *)          echo "Usage: $0 [main|reload]" >&2; exit 2 ;;
 esac

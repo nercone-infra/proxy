@@ -87,9 +87,34 @@ services:
     volumes:
       - ./nginx/etc:/etc/nginx:ro
       - ./data/certs:/etc/certs:ro
+      - ./data/ech:/var/lib/ech:ro
+    depends_on:
+      conet:
+        condition: service_started
+        restart: true
+
+  ech:
+    container_name: proxy-ech
+    build:
+      <<: *build
+      target: ech
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    network_mode: service:conet
+    volumes:
       - ./data/ech:/var/lib/ech
     environment:
+      - CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}
       - ECH_PUBLIC_NAME=ech.nerc1.dev
+      # Host names served by nginx that get the HTTPS record with the ECH key
+      - ECH_HTTPS_NAMES=nercone.dev nerc1.dev diamondgotcat.net d-g-c.net pds.nercone.dev mta-sts.nercone.dev assets.nercone.dev www.nercone.dev
+      # SvcParams of HTTPS records created for names without one (ech is added)
+      - ECH_HTTPS_PARAMS=alpn="h3,h2,http/1.1" ipv4hint="34.180.64.65" ipv6hint="2600:1900:4050:a71::"
+      # Seconds: a new key every 7 days, published 10 minutes after creation
+      - ECH_ROTATE_INTERVAL=604800
+      - ECH_PUBLISH_DELAY=600
+      - ECH_CHECK_INTERVAL=3600
     depends_on:
       conet:
         condition: service_started

@@ -99,6 +99,24 @@ STOPSIGNAL SIGQUIT
 
 CMD ["/usr/local/bin/entrypoint.sh"]
 
+# Rotates the ECH keys and publishes them in DNS (ech/ech.py). It uses the
+# OpenSSL of the nginx image to generate the keys.
+FROM nginx AS ech
+
+ARG TRIXIE_PACKAGES_VERSION
+
+RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY ech/ech.py ech/cloudflare.py /usr/local/lib/ech/
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    ECH_OPENSSL="env LD_LIBRARY_PATH=/opt/openssl/lib /opt/openssl/bin/openssl"
+
+STOPSIGNAL SIGTERM
+
+CMD ["python3", "/usr/local/lib/ech/ech.py", "run"]
+
 FROM debian:trixie-slim AS tor
 
 ARG TRIXIE_PACKAGES_VERSION
